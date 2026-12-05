@@ -1,0 +1,24 @@
+{
+  "domain": "bike_gear",
+  "name": "Bike Gear",
+  "bluetooth": [
+    {
+      "connectable": true,
+      "local_name": "Ion *"
+    },
+    {
+      "connectable": true,
+      "service_uuid": "8ce5cc01-0a4d-11e9-ab14-d663bd873d93"
+    }
+  ],
+  "codeowners": ["@ademasi"],
+  "config_flow": true,
+  "connectivity": ["bluetooth"],
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/ademasi/bike-gear",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/ademasi/bike-gear/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}

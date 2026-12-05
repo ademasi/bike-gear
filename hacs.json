@@ -1,6 +1,5 @@
 {
-  "name": "Cycling BLE Sensors",
-  "content_in_root": false,
-  "homeassistant": "2024.1.0",
+  "name": "Bike Gear",
+  "homeassistant": "2025.2.0",
   "render_readme": true
 }

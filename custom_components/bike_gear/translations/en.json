@@ -1,0 +1,42 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Pick a light or radar Home Assistant has heard recently.",
+        "data": {
+          "address": "Device"
+        }
+      },
+      "manual": {
+        "description": "Add a device that is switched off right now. Its battery is read the next time Home Assistant hears it.",
+        "data": {
+          "model": "Device type",
+          "address": "Bluetooth address",
+          "name": "Name"
+        },
+        "data_description": {
+          "address": "For example DC:5E:72:81:1F:65 (Bluetooth settings or a BLE scanner app).",
+          "name": "Optional. Defaults to the device type."
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "Add {name}? Its battery level is read whenever it is switched on near Home Assistant."
+      }
+    },
+    "error": {
+      "invalid_address": "Not a Bluetooth address (expected six pairs like DC:5E:72:81:1F:65)."
+    },
+    "abort": {
+      "already_configured": "This device is already set up.",
+      "not_supported": "This device is not supported."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_read": {
+        "name": "Battery read"
+      }
+    }
+  }
+}

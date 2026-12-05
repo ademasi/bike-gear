@@ -1,60 +1,73 @@
-# Cycling BLE Sensors
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ademasi/bike-gear/main/custom_components/bike_gear/brand/logo@2x.png" alt="Bike Gear" height="96">
+</p>
 
-Home Assistant custom integration for cycling BLE devices that require active GATT connections (not passive advertisement parsing).
+# Bike Gear
 
-## Supported Devices
+Home Assistant integration that shows the **battery level of Bluetooth bike lights and radars**,
+so you know what needs charging before a ride.
 
-| Device | Manufacturer | Sensors |
-|--------|-------------|---------|
-| Bontrager Ion 200 RT | Trek Bicycle | Battery |
-| Bontrager Ion Pro RT | Trek Bicycle | Battery |
+| Device | Found by | Reads |
+|---|---|---|
+| Bontrager **Ion 200 RT**, Ion Pro RT (front lights) | advertised name `Ion …` | Battery Service |
+| Magene **L508** radar tail light | Magene SRAP service `8ce5cc01-0a4d-11e9-ab14-d663bd873d93` (it advertises a serial-like name such as `47127-5`) | Battery Service, Device Information (model, serial, firmware, hardware) |
+
+## How it works
+
+Bike gear is off, out of range or out on a ride most of the time, so nothing is polled on a timer.
+When Home Assistant **hears** the device (switched on, charging or waking up near a Bluetooth
+adapter or an ESPHome Bluetooth proxy), and the last read is older than 15 minutes, it opens a
+short connection, reads the standard Battery Level, and disconnects. A failed read is retried
+2 minutes later, quietly.
+
+The **last value is kept** while the device is away and across Home Assistant restarts, so the
+battery sensor does not flip to *unavailable* every time the light is switched off.
+
+## Entities
+
+| Entity | Example | Notes |
+|---|---|---|
+| Battery | `sensor.ion_200_rt_battery` | %, kept while the device is away |
+| Battery read | `sensor.ion_200_rt_battery_read` | diagnostic: when the value above was read |
+
+Diagnostics (device page → *Download diagnostics*) include the raw advertisement (manufacturer and
+service data), which helps when adding support for a new device.
 
 ## Installation
 
-### HACS (Recommended)
+<!-- ha-marketplace:exclude-start -->
+**Marketplace (Home Assistant 2026.11+):** Settings → Marketplace → ⋮ → *Add repository* →
+`https://github.com/ademasi/bike-gear` (category Integration), install **Bike Gear**, restart.
 
-1. Open HACS in Home Assistant
-2. Click the three dots menu → **Custom repositories**
-3. Add `https://github.com/ademasi/cycling-ble-sensors` as an **Integration**
-4. Search for "Cycling BLE Sensors" and install
-5. Restart Home Assistant
+**HACS (older versions):** HACS → ⋮ → *Custom repositories* → same URL, category Integration.
+<!-- ha-marketplace:exclude-end -->
 
-### Manual
-
-Copy `custom_components/cycling_ble_sensors/` to your Home Assistant `custom_components/` directory and restart.
+**Manual:** copy `custom_components/bike_gear/` into your `custom_components/` folder and restart.
 
 ## Setup
 
-The integration supports both automatic discovery and manual setup.
+- **Discovered:** switch the device on near Home Assistant; a *Discovered* card appears under
+  Settings → Devices & services.
+- **By hand:** Add integration → *Bike Gear*. Pick a device Home Assistant has heard, or enter the
+  Bluetooth address of one that is switched off; its battery is read the next time it is heard.
 
-**Automatic:** When your device is in range, Home Assistant will show a discovery notification. Click **Configure** and confirm.
+## Moving from "Cycling BLE Sensors"
 
-**Manual:** Go to **Settings → Devices & Services → Add Integration**, search for "Cycling BLE Sensors", and select your device from the list of discovered BLE devices.
+Version 0.2.0 renamed the integration (domain `cycling_ble_sensors` → `bike_gear`). Remove the old
+*Cycling BLE Sensors* entry and its `custom_components/cycling_ble_sensors` folder, install Bike
+Gear and add the device again. The battery entity gets the same id (`sensor.<device>_battery`), so
+its history carries on.
 
-A battery sensor will appear (e.g., `sensor.ion_200_rt_battery`), polled every 10 minutes via an active BLE connection.
+## Adding a device
 
-## Adding Device Support
+Add a `GearModel` and a match rule in
+[`devices.py`](custom_components/bike_gear/devices.py), and a Bluetooth matcher in
+[`manifest.json`](custom_components/bike_gear/manifest.json). Any device exposing the standard
+Battery Service (`0x180F` / `0x2A19`) works without more code.
 
-To add a new cycling BLE device, add an entry to `SUPPORTED_DEVICES` in `const.py`:
+## Development
 
-```python
-SUPPORTED_DEVICES = {
-    "Ion": {  # existing
-        "manufacturer": "Trek Bicycle",
-        "battery_uuid": BATTERY_LEVEL_UUID,
-    },
-    "Varia": {  # new device
-        "manufacturer": "Garmin",
-        "battery_uuid": BATTERY_LEVEL_UUID,
-    },
-}
-```
-
-Then add a matching BLE matcher in `manifest.json`:
-
-```json
-"bluetooth": [
-    {"local_name": "Ion*", "connectable": true},
-    {"local_name": "Varia*", "connectable": true}
-]
+```sh
+uv sync --group test
+uv run pytest
 ```
