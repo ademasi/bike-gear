@@ -69,7 +69,7 @@ class BikeGearCoordinator(DataUpdateCoordinator[GearData]):
         self.poll_failures = 0
         self.last_error: str | None = None
         self._last_attempt: float | None = None
-        self._last_ok = True
+        self._failures_in_a_row = 0
         self._polling = False
 
     @callback
@@ -92,14 +92,25 @@ class BikeGearCoordinator(DataUpdateCoordinator[GearData]):
         if self._polling or self.hass.state is not CoreState.running:
             return
         now = time.monotonic()
-        interval = POLL_INTERVAL if self._last_ok else RETRY_INTERVAL
-        if self._last_attempt is not None and now - self._last_attempt < interval.total_seconds():
+        if self._last_attempt is not None and now - self._last_attempt < self._interval():
             return
         self._last_attempt = now
         self._polling = True
         self.config_entry.async_create_background_task(
             self.hass, self._async_poll(info), f"{DOMAIN} battery read {self.address}"
         )
+
+    def _interval(self) -> float:
+        """Seconds between reads: POLL_INTERVAL, or a backoff after failures.
+
+        A device heard at the edge of range (-100 dBm and below) fails most
+        connections; doubling the wait (2, 4, 8, then 15 min) keeps it from
+        tying up a Bluetooth proxy all day.
+        """
+        if not self._failures_in_a_row:
+            return POLL_INTERVAL.total_seconds()
+        backoff = RETRY_INTERVAL.total_seconds() * 2 ** (self._failures_in_a_row - 1)
+        return min(backoff, POLL_INTERVAL.total_seconds())
 
     async def _async_poll(self, info: bluetooth.BluetoothServiceInfoBleak) -> None:
         """Connect, read the battery (and once the device information), disconnect."""
@@ -109,7 +120,7 @@ class BikeGearCoordinator(DataUpdateCoordinator[GearData]):
                 or info.device
             )
             client = await establish_connection(
-                BleakClientWithServiceCache, device, self.device_name, max_attempts=3
+                BleakClientWithServiceCache, device, self.device_name, max_attempts=2
             )
             try:
                 raw = await client.read_gatt_char(BATTERY_LEVEL_CHAR)
@@ -119,7 +130,7 @@ class BikeGearCoordinator(DataUpdateCoordinator[GearData]):
                 await client.disconnect()
         except (BleakError, TimeoutError, OSError) as err:
             # Expected: the device went quiet, is busy with a bike computer, or is out of range.
-            self._last_ok = False
+            self._failures_in_a_row += 1
             self.poll_failures += 1
             self.last_error = f"{type(err).__name__}: {err}"
             _LOGGER.debug("%s: battery read failed: %s", self.device_name, self.last_error)
@@ -127,7 +138,7 @@ class BikeGearCoordinator(DataUpdateCoordinator[GearData]):
         finally:
             self._polling = False
 
-        self._last_ok = True
+        self._failures_in_a_row = 0
         self.polls += 1
         self.last_error = None
         if not raw or raw[0] > 100:

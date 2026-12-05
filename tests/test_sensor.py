@@ -139,3 +139,26 @@ async def test_diagnostics(hass: HomeAssistant) -> None:
     assert diag["battery"] == 75
     assert diag["model"] == "bontrager_ion"
     assert diag["polls"] == 1
+
+
+async def test_backoff_after_failures(hass: HomeAssistant) -> None:
+    """Weak signal: wait 2, then 4 min between failed attempts."""
+    entry = await setup_entry(hass)
+    coordinator = entry.runtime_data
+    retry = RETRY_INTERVAL.total_seconds()
+    with patch(CONNECT, AsyncMock(side_effect=BleakError("timeout"))) as connect:
+        await advertise(hass, entry)  # 1st failure
+        coordinator._last_attempt -= retry + 1
+        await advertise(hass, entry)  # 2nd failure, after 2 min
+        assert connect.await_count == 2
+        coordinator._last_attempt -= retry + 1
+        await advertise(hass, entry)  # only 2 min later: too soon now
+        assert connect.await_count == 2
+        coordinator._last_attempt -= retry
+        await advertise(hass, entry)  # 4 min: try again
+        assert connect.await_count == 3
+    with patch(CONNECT, AsyncMock(return_value=fake_client(25))):
+        coordinator._last_attempt -= 4 * retry + 1
+        await advertise(hass, entry)
+    assert hass.states.get(BATTERY).state == "25"
+    assert coordinator._interval() == 15 * 60
